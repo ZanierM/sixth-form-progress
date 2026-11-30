@@ -24,6 +24,16 @@ const pacing:Route = {
     ["Subject teacher",7,"Compare how much of the next task was completed and the accuracy of the work with the baseline. Ask which part of the plan helped."]
   ]
 };
+const catchUp:Route = {
+  label:"Catch-up after absence",
+  match:/\b(?:catch[ -]?up|catching up|missed (?:work|content|learning|topics?|lessons?|classes)|fallen behind|fell behind|behind (?:on|with|in) (?:work|class|coursework|lessons))\b/i,
+  steps:[
+    ["Subject teacher",1,"Identify the essential knowledge and tasks missed. Gather the relevant notes or worked examples and set aside non-essential backlog."],
+    ["Form tutor",2,"When the student returns, check their workload across subjects and agree a manageable order and dates for the priority tasks."],
+    ["Subject teacher",7,"Use a short discussion or practice task to check the missed learning. Record what the student can now do and agree any remaining support."]
+  ]
+};
+const absenceContext=/\b(?:absen(?:t|ce|ces)|ill(?:ness)?|unwell|sick(?:ness)?|off school|away from school|miss(?:ed|ing) (?:school|lessons?|classes)|off (?:school )?(?:ill|sick))\b/i;
 const routes: Route[] = [
   {label:"Attendance and punctuality",match:/attendan|absen|truan|punctual|late (?:to|for)|arriv\w* late|lateness|miss(?:ing|ed|es) (?:school|lessons|classes)|school refus/i,steps:[
     ["Form tutor",1,"Check the attendance record for a pattern and ask the student about barriers to arriving or attending."],
@@ -61,7 +71,9 @@ export function generatePlan(kind:Concern["kind"],issue:string){
   const matched=routes.filter(r=>r.match.test(evidence));
   // A named assessment or assignment can be the timed task itself.
   // Use its setting in diagnosis without adding a second, generic intervention.
-  if(pacing.match.test(evidence)) {
+  if(absenceContext.test(evidence) && (catchUp.match.test(evidence)||/\b(?:ill|unwell|sick)\b/i.test(evidence))){
+    matched.splice(0,matched.length,catchUp,...(pacing.match.test(evidence)?[pacing]:[]));
+  } else if(pacing.match.test(evidence)) {
     const independent=matched.filter(r=>r.label==="Attendance and punctuality"||r.label==="Equipment and access");
     matched.splice(0,matched.length,pacing,...independent);
   }
@@ -71,6 +83,7 @@ export function generatePlan(kind:Concern["kind"],issue:string){
   const steps=matches.length?matches.flatMap(r=>r.steps):general[kind]??general.Other;
   const actions:Concern["actions"]=issue.trim()?steps.map(([role,offset,task])=>({role,task,due:day(offset),done:false})).sort((a,b)=>a.due.localeCompare(b.due)):[];
   const outcomes:Record<string,string>={
+    "Catch-up after absence":"Complete the agreed priority work after returning and demonstrate the missed learning in a short follow-up task.",
     "Pacing and task completion":"Complete more of a comparable task within the usual time allowance while maintaining accuracy.",
     "Attendance and punctuality":"Attendance or punctuality improves against the recorded baseline.",
     "Homework and deadlines":"The student completes the next agreed task by its deadline.",

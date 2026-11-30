@@ -15,6 +15,15 @@ export function day(offset=0){const d=new Date();d.setDate(d.getDate()+offset);r
 
 type Step = [role: typeof roles[number], afterDays: number, task: string];
 type Route = { label: string; match: RegExp; steps: Step[] };
+const pacing:Route = {
+  label:"Pacing and task completion",
+  match:/\b(?:(?:ran|runs?|running) out of time|time ran out|not enough time|(?:did not|didn't|doesn't|couldn't|could not) have (?:enough )?time|too little time|time pressure|(?:could not|couldn't|did not|didn't|unable to|struggled to) (?:finish|complete)(?: [^.!?]{1,35}?)? (?:in|on) time|spent too long on|struggles? with (?:timing|pacing))\b/i,
+  steps:[
+    ["Subject teacher",1,"Review the unfinished task with the student. Record the time available, how far they got and where time was lost."],
+    ["Subject teacher",3,"Agree one pacing checkpoint with the student and practise it on a comparable task within their usual time allowance."],
+    ["Subject teacher",7,"Compare how much of the next task was completed and the accuracy of the work with the baseline. Ask which part of the plan helped."]
+  ]
+};
 const routes: Route[] = [
   {label:"Attendance and punctuality",match:/attendan|absen|truan|punctual|late (?:to|for)|arriv\w* late|lateness|miss(?:ing|ed|es) (?:school|lessons|classes)|school refus/i,steps:[
     ["Form tutor",1,"Check the attendance record for a pattern and ask the student about barriers to arriving or attending."],
@@ -48,13 +57,21 @@ const general:Record<string,Step[]> = {
 };
 export function generatePlan(kind:Concern["kind"],issue:string){
   const categoryRoute:Record<string,string>={"Academic progress":"Assessment and attainment",Attendance:"Attendance and punctuality",Engagement:"Classroom participation",Behaviour:"Classroom participation","Independent study":"Homework and deadlines"};
-  const matched=routes.filter(r=>r.match.test(issue));
+  const evidence=issue.replaceAll("’","'");
+  const matched=routes.filter(r=>r.match.test(evidence));
+  // A named assessment or assignment can be the timed task itself.
+  // Use its setting in diagnosis without adding a second, generic intervention.
+  if(pacing.match.test(evidence)) {
+    const independent=matched.filter(r=>r.label==="Attendance and punctuality"||r.label==="Equipment and access");
+    matched.splice(0,matched.length,pacing,...independent);
+  }
   const category=routes.find(r=>r.label===categoryRoute[kind]);
-  if(category&&!matched.includes(category))matched.push(category);
+  if(category&&matched.length===0)matched.push(category);
   const matches=matched.slice(0,2);
   const steps=matches.length?matches.flatMap(r=>r.steps):general[kind]??general.Other;
   const actions:Concern["actions"]=issue.trim()?steps.map(([role,offset,task])=>({role,task,due:day(offset),done:false})).sort((a,b)=>a.due.localeCompare(b.due)):[];
   const outcomes:Record<string,string>={
+    "Pacing and task completion":"Complete more of a comparable task within the usual time allowance while maintaining accuracy.",
     "Attendance and punctuality":"Attendance or punctuality improves against the recorded baseline.",
     "Homework and deadlines":"The student completes the next agreed task by its deadline.",
     "Assessment and attainment":"The student demonstrates the identified skill on a follow-up assessment.",
